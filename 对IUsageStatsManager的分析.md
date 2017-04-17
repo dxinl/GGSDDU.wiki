@@ -1,3 +1,4 @@
+
 在Androidxref中搜索IUsageStatsManager，会找到一个AIDL文件。
 
 在Android系统中，一个AIDL文件在编译后，会生成一个同名的接口，这个接口继承IInterface，其中包含一个静态抽象内部类“Stub”，Stub中又有一个静态内部类“Proxy”。了解过AIDL机制的同学应该清楚，如果在一个Service使用AIDL进行跨进程通信，那么就需要实例化一个Stub对象，同样的，对于要与这个Service通信的客户端，也应该持有一个通过Stub.asInterface(IBinder)获得的Proxy对象。
