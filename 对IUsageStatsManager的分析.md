@@ -1,13 +1,10 @@
-## 目录
-- [2.寻找Proxy对象](#2.寻找Proxy对象)
-
 在Androidxref中搜索IUsageStatsManager，会找到一个AIDL文件。
 
 在Android系统中，一个AIDL文件在编译后，会生成一个同名的接口，这个接口继承IInterface，其中包含一个静态抽象内部类“Stub”，Stub中又有一个静态内部类“Proxy”。了解过AIDL机制的同学应该清楚，如果在一个Service使用AIDL进行跨进程通信，那么就需要实例化一个Stub对象，同样的，对于要与这个Service通信的客户端，也应该持有一个通过Stub.asInterface(IBinder)获得的Proxy对象。
 
 那么，对于IUsageStatsManager这个AIDL文件，它的Stub和Proxy对象在哪里？
 
-## 1.寻找Stub对象
+## 1. 寻找Stub对象
 
 在Androidxref网站中搜索发现，在UsageStatsService类中有一个内部类BinderService继承了IUsageStatsManager.Stub。这个类在UsageStatsService#onStart()中被实例化，并且作为参数，传递给了publishBinderService(String, IBinder)方法。
 ```java
@@ -44,7 +41,7 @@
 ```
 如果大家对Android系统服务的启动过程有了解的话，应该能够发现```ServiceManager#addService(String, IBinder, boolean)```方法正是系统服务的注册过程的一部分。因此可以确认，**UsageStatsService**就是我们在使用AIDL时的远程Service，BinderService就是Stub抽象类的具体实现类。
 
-## 2.寻找Proxy对象
+## 2. 寻找Proxy对象
 
 寻找Proxy对象就简单了。因为```UsageStatsService```是一个系统服务，所以我们可以从getSystemService入手。ContextImpl是Context的实现类，```ContextImpl#getSystemService(String)```实际上是调用了```SystemServiceRegistry#getSystemService(ContextImpl, String)```方法。
 
