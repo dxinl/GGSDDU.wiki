@@ -1,16 +1,13 @@
-对IUsageStatsManager的研究
-
 在Androidxref中搜索IUsageStatsManager，会找到一个AIDL文件。
 
 在Android系统中，一个AIDL文件在编译后，会生成一个同名的接口，这个接口继承IInterface，其中包含一个静态抽象内部类“Stub”，Stub中又有一个静态内部类“Proxy”。了解过AIDL机制的同学应该清楚，如果在一个Service使用AIDL进行跨进程通信，那么就需要实例化一个Stub对象，同样的，对于要与这个Service通信的客户端，也应该持有一个通过Stub.asInterface(IBinder)获得的Proxy对象。
 
 那么，对于IUsageStatsManager这个AIDL文件，它的Stub和Proxy对象在哪里？
 
-1. 寻找Stub对象
+## 1. 寻找Stub对象
 
 在Androidxref网站中搜索发现，在UsageStatsService类中有一个内部类BinderService继承了IUsageStatsManager.Stub。这个类在UsageStatsService#onStart()中被实例化，并且作为参数，传递给了publishBinderService(String, IBinder)方法。
-
-// Java Code
+```java
 // com.android.server.usage.UsageStatsService
 
     // ...
@@ -24,10 +21,10 @@
     }
 
     // ...
+```
 
-publishBinderService(String, IBinder)是UsageStatsManager的父类SystemService实现的final方法，该方法最终调用了ServiceManager#addService(String, IBinder, boolean)方法。
-
-// Java Code
+```publishBinderService(String, IBinder)```是```UsageStatsManager```的父类```SystemService```实现的final方法，该方法最终调用了```ServiceManager#addService(String, IBinder, boolean)```方法。
+```java
 // com.android.server.SystemService
 
     // ...
@@ -41,14 +38,14 @@ publishBinderService(String, IBinder)是UsageStatsManager的父类SystemService�
     }
 
     // ...
+```
+如果大家对Android系统服务的启动过程有了解的话，应该能够发现```ServiceManager#addService(String, IBinder, boolean)```方法正是系统服务的注册过程的一部分。因此可以确认，**UsageStatsService**就是我们在使用AIDL时的远程Service，BinderService就是Stub抽象类的具体实现类。
 
-如果大家对Android系统服务的启动过程有了解的话，应该能够发现ServiceManager#addService(String, IBinder, boolean)方法正是系统服务的注册过程的一部分。因此可以确认，UsageStatsService就是我们在使用AIDL时的远程Service，BinderService就是Stub抽象类的具体实现类。
+## 2. 寻找Proxy对象
 
-2. 寻找Proxy对象
+寻找Proxy对象就简单了。因为```UsageStatsService```是一个系统服务，所以我们可以从getSystemService入手。ContextImpl是Context的实现类，```ContextImpl#getSystemService(String)```实际上是调用了```SystemServiceRegistry#getSystemService(ContextImpl, String)```方法。
 
-寻找Proxy对象就简单了。因为UsageStatsService是一个系统服务，所以我们可以从getSystemService入手。ContextImpl是Context的实现类，ContextImpl#getSystemService(String)实际上是调用了SystemServiceRegistry#getSystemService(ContextImpl, String)方法。
-
-// Java Code
+```Java
 // android.app.ContextImpl
 
     // ...
@@ -58,10 +55,9 @@ publishBinderService(String, IBinder)是UsageStatsManager的父类SystemService�
     }
 
     // ...
-
+```
 查看SystemServiceRegistry的代码可以发现，它使用了一个Map来保存Fetcher，并以服务的名称来作为key。
-
-// Java Code
+```Java
 // android.app.SystemServiceRegistry
 
     // ...
@@ -76,10 +72,9 @@ publishBinderService(String, IBinder)是UsageStatsManager的父类SystemService�
     }
 
     // ...
-
-上面提到的publishBinderService(String, IBinder)方法告诉了我们，UsageStatsService对应的名称是Context.USAGE_STATS_SERVICE。搜索这个名称，发现在SystemServiceRegistry中有一个静态代码块。正是这个代码块生成了各个系统服务对应的Fetcher。
-
-// Java Code
+```
+上面提到的```publishBinderService(String, IBinder)```方法告诉了我们，UsageStatsService对应的名称是**Context.USAGE_STATS_SERVICE**。搜索这个名称，发现在SystemServiceRegistry中有一个静态代码块。正是这个代码块生成了各个系统服务对应的Fetcher。
+```Java
 // android.app.SystemServiceRegistry
 
     // ...
@@ -114,14 +109,14 @@ publishBinderService(String, IBinder)是UsageStatsManager的父类SystemService�
     }
 
     // ...
-
+```
 其中UsageStatsService对应的Fetcher中，Proxy对象作为构造函数参数传入了UsageStatsManager对象中，并作为它的成员变量。到这里我们就找到了Proxy对象的位置。
 
-3. UsageStatsService和UsageStatsManager分别做了什么
+## 3. UsageStatsService和UsageStatsManager分别做了什么
 
-3.1 UsageStatsService
+### 3.1 UsageStatsService
 我们知道UsageStatsService是一个系统服务，它是有SystemServer启动的：
-// Java Code
+```Java
 // com.android.server.SystemServer
     public static void main(String[] args) {
         new SystemServer().run();
@@ -149,9 +144,9 @@ publishBinderService(String, IBinder)是UsageStatsManager的父类SystemService�
         mSystemServiceManager.startService(UsageStatsService.class);
         // ...
     }
-
+```
 继续看SystemServiceManager：
-// Java Code
+```Java
 // com.android.server.SystemServiceManager
     public <T extends SystemService> T startService(Class<T> serviceClass) {
         // ...
@@ -167,10 +162,9 @@ publishBinderService(String, IBinder)是UsageStatsManager的父类SystemService�
 
         // ...
     }
-
+```
 我们发现，SystemServiceManager通过反射实例化了UsageStatsService，并且调用了onStart()方法，接上了我们在第1节的起点。那么onStart()方法究竟做了什么呢？
-
-// Java Code
+```Java
 // com.android.server.usage.UsageStatsService
 	
 	// ...
@@ -248,10 +242,10 @@ publishBinderService(String, IBinder)是UsageStatsManager的父类SystemService�
     }
 
     // ...
-	
+```	
 从上面的代码注释中，我们弄清楚了UsageStatsService在启动时究竟干了些什么。那LocalService是怎么工作的？BinderService又是怎么工作的？
-下面来分析一下LocalService将UsageStats保存到文件中的过程：
-// Java Code
+下面来分析一下**LocalService**将UsageStats保存到文件中的过程：
+```Java
 // com.android.server.usage.UsageStatsService.LocalService
 	
 	// ...
@@ -261,9 +255,9 @@ publishBinderService(String, IBinder)是UsageStatsManager的父类SystemService�
 	}
 	
 	// ...
-	
-通过上面onStart()方法的分析可以知道mHandler就是H的实例
-// Java Code
+```	
+通过上面onStart()方法的分析可以知道mHandler就是**H**的实例
+```Java
 // com.android.server.usage.UsageStatsService.H
 
 	// ..
@@ -278,9 +272,9 @@ publishBinderService(String, IBinder)是UsageStatsManager的父类SystemService�
 	}
 	
 	// ...
-	
-再看reportEvent(UsageEvents.Event, int)方法：
-// Java Code
+```	
+再看```reportEvent(UsageEvents.Event, int)```方法：
+```Java
 // com.android.server.usage.UsageStatsService
     
 	// ...
@@ -311,9 +305,9 @@ publishBinderService(String, IBinder)是UsageStatsManager的父类SystemService�
 	}
 	
 	// ...
-	
+```	
 继续分析UserUsageStatsService：
-// Java Code
+```Java
 // com.android.server.usage.UserUsageStatsService
 	// ...
 	UserUsageStatsService(Context context, int userId, File usageStatsDir, StatsUpdatedListener listener) {
@@ -334,70 +328,75 @@ publishBinderService(String, IBinder)是UsageStatsManager的父类SystemService�
 		mListener.onStatsUpdated();
 		// ...
 	}
-
+```
 可以知道UserUsageStatsService实际上是回调了UsageStatsService的onStatsUpdated方法：
-// Java Code
+```Java
 // com.android.server.usage.UsageStatsService
     // ...
 	public void onStatsUpdated() {
 		mHandler.sendEmptyMessageDelayed(MSG_FLUSH_TO_DISK, FLUSH_INTERVAL);
 	}
 	// ...
+```
 很显然在回调接口的onStatsUpdated方法中，通过Handler执行了将UsageStats写入磁盘的工作。同样地，BinderService就是通过UserUsageStatsService，从磁盘中将特定的UsageStats读取出来。
 
-3.2 UsageStatsManager
+### 3.2 UsageStatsManager
 通过代码很容易发现，UsageStatsManager的所有方法都是通过proxy来完成的。而真正完成这些工作的是Stub实例。来看一下Android API的描述：
+```Java
+boolean isAppInactive(String packageName)
+```
+> Returns whether the specified app is currently considered inactive.
+
+```Java
+Map<String, UsageStats> queryAndAggregateUsageStats(long beginTime, long endTime)
+```
+> A convenience method that queries for all stats in the given range (using the best interval for that range), merges the resulting data, and keys it by package name.
+
+```Java
+List<ConfigurationStats> queryConfigurations(int intervalType, long beginTime, long endTime)
+```
+> Gets the hardware configurations the device was in for the given time range, aggregated by the specified interval.
+
+```Java
+UsageEvents queryEvents(long beginTime, long endTime)
+```
+> Query for events in the given time range.
+
+```Java
+List<UsageStats> queryUsageStats(int intervalType, long beginTime, long endTime)
+```
+> Gets application usage stats for the given time range, aggregated by the specified interval.
+
+## 4. 这个服务要怎么用？
+```Java
+UsageStatsManager usageStatsManager = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
+boolean isAppInactive = usageStatsManager.isAppInactive("com.android.email");
+Log.e("isAppInactive", String.valueOf(isAppInactive));
+
+long endTime = System.currentTimeMillis();
+long beginTime = endTime - 1000 * 60 * 60 * 24 * 100;
+List<UsageStats> usageStatsList = usageStatsManager.queryUsageStats(UsageStatsManager.INTERVAL_BEST, beginTime, endTime);
+for (UsageStats stats : usageStatsList) {
+    Log.e("UsageStats", stats.toString());
+}
 	
-	// Java Code
-	boolean	isAppInactive(String packageName)
-	Returns whether the specified app is currently considered inactive.
+List<ConfigurationStats> configurationStatsList = usageStatsManager.queryConfigurations(UsageStatsManager.INTERVAL_BEST, beginTime, endTime);
+for (ConfigurationStats stats : configurationStatsList) {
+    Log.e("ConfigurationStats", stats.toString());
+}
 
-	// Java Code
-	Map<String, UsageStats>	queryAndAggregateUsageStats(long beginTime, long endTime)
-	A convenience method that queries for all stats in the given range (using the best interval for that range), merges the resulting data, and keys it by package name.
+Map<String, UsageStats> usageStatsMap = usageStatsManager.queryAndAggregateUsageStats(beginTime, endTime);
+for (Map.Entry<String ,UsageStats> entry : usageStatsMap.entrySet()) {
+    Log.e("UsageStatsMap", entry.getKey() + ", " + entry.getValue().toString());
+}
 
-	// Java Code
-	List<ConfigurationStats>	queryConfigurations(int intervalType, long beginTime, long endTime)
-	Gets the hardware configurations the device was in for the given time range, aggregated by the specified interval.
+UsageEvents events = usageStatsManager.queryEvents(beginTime, endTime);
+Log.e("UsageEvents", events.toString());
+```
 
-	// Java Code
-	UsageEvents	queryEvents(long beginTime, long endTime)
-	Query for events in the given time range.
-
-	// Java Code
-	List<UsageStats>	queryUsageStats(int intervalType, long beginTime, long endTime)
-	Gets application usage stats for the given time range, aggregated by the specified interval.
-
-4. 这个服务要怎么用？
-
-	// Java Code 
-	UsageStatsManager usageStatsManager = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
-	boolean isAppInactive = usageStatsManager.isAppInactive("com.android.email");
-	Log.e("isAppInactive", String.valueOf(isAppInactive));
-
-	long endTime = System.currentTimeMillis();
-	long beginTime = endTime - 1000 * 60 * 60 * 24 * 100;
-	List<UsageStats> usageStatsList = usageStatsManager.queryUsageStats(UsageStatsManager.INTERVAL_BEST, beginTime, endTime);
-	for (UsageStats stats : usageStatsList) {
-		Log.e("UsageStats", stats.toString());
-	}
-	
-	List<ConfigurationStats> configurationStatsList = usageStatsManager.queryConfigurations(UsageStatsManager.INTERVAL_BEST, beginTime, endTime);
-	for (ConfigurationStats stats : configurationStatsList) {
-		Log.e("ConfigurationStats", stats.toString());
-	}
-
-	Map<String, UsageStats> usageStatsMap = usageStatsManager.queryAndAggregateUsageStats(beginTime, endTime);
-	for (Map.Entry<String ,UsageStats> entry : usageStatsMap.entrySet()) {
-		Log.e("UsageStatsMap", entry.getKey() + ", " + entry.getValue().toString());
-	}
-
-	UsageEvents events = usageStatsManager.queryEvents(beginTime, endTime);
-	Log.e("UsageEvents", events.toString());
-	
-	这个Demo需要申请权限：
-	<uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
-	并且需要在“设置->安全->Apps with usage access”中开启这个Demo的访问权限。
+这个Demo需要申请权限：
+**<uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />**
+并且需要在**“设置->安全->Apps with usage access”**中开启这个Demo的访问权限。
 
 	// Log
     E/isAppInactive: false
