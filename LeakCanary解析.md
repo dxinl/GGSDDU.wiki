@@ -10,7 +10,7 @@
 * [源码分析](#源码分析)
   * [判断是否泄露](#判断是否泄露)
   * [查找最短强引用路径](#查找最短强引用路径)
-* [附录](附录)
+* [附录](#附录)
 
 ## 离线配置
 > 在线配置根据[LeakCanary Github](https://github.com/square/leakcanary/blob/master/README.md)上的指引即可完成。不过因为公司一些不可描述的限制，我只能使用离线配置来引入LeakCanary。
