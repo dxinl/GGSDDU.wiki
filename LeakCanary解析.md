@@ -399,9 +399,9 @@ dependencies {
 基本代码逻辑分析完毕。
 
 ## 附录
-### Q: LeakCanary为什么可以自动监视Activity？
+##### Q: LeakCanary为什么可以自动监视Activity？
 A: 答案在于```Application.ActivityLifecycleCallbacks```接口。具体可以查看```ActivityRefWatcher#watchActivities()```。
 
-### Q: LeakCanary是在onDestroy()方法中对Activity添加监视。因为onDestroy()方法执行后，Instrumentation或其他一些类并没有立即释放对该Activity的强引用，那么它怎么保证得到正确的结果？
+##### Q: LeakCanary是在onDestroy()方法中对Activity添加监视。因为onDestroy()方法执行后，Instrumentation或其他一些类并没有立即释放对该Activity的强引用，那么它怎么保证得到正确的结果？
 A: LeakCanary是“异步”调用```ensureGone()```方法的。这个异步利用了IDLEHandler的原理。具体代码可查看```AndroidWatchExecutor```类中的相关方法。
 
