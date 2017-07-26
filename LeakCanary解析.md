@@ -10,6 +10,7 @@
 * [源码分析](#源码分析)
   * [判断是否泄露](#判断是否泄露)
   * [查找最短强引用路径](#查找最短强引用路径)
+* [附录](附录)
 
 ## 离线配置
 > 在线配置根据[LeakCanary Github](https://github.com/square/leakcanary/blob/master/README.md)上的指引即可完成。不过因为公司一些不可描述的限制，我只能使用离线配置来引入LeakCanary。
@@ -246,10 +247,14 @@ dependencies {
     enqueueGcRoots(snapshot);
     // ...
     LeakNode leakingNode = null;
-    // 使用广度优先搜索遍历引用“森林”（如果将引用图理解成是每条Edge的长度都为1的有向图，
-    // 这里就是使用类似Dijkstra算法的方法来寻找最短路径，越在队列后面的，距离GC Roots越远）
+    // 如果将从GC Root开始的所有引用看做树，则这里就可以理解成使用广度优先搜索遍历引用“森林”
+    // 如果将所有的引用理解成是长度都为1Edge，那么这些引用就组成了一幅有向图，
+    // 这里就是使用类似Dijkstra算法的方法来寻找最短路径，越在队列后面的，距离GC Roots越远
     while (!toVisitQueue.isEmpty() || !toVisitIfNoPathQueue.isEmpty()) {
       LeakNode node;
+      // 如果toVisitQueue中没有元素，则取toVisitIfNoPathQueue中的元素
+      // 意思就是，如果遍历完了toVisitQueue还没有找到泄露的路径，那么就继续遍历设置了“例外”的那些对象
+      // “例外”是什么情况？在后续两个方法会讲到。
       if (!toVisitQueue.isEmpty()) {
         node = toVisitQueue.poll();
       } else {
@@ -289,21 +294,30 @@ dependencies {
     return new Result(leakingNode, excludingKnownLeaks);
   }
 
-  /** 以类对象为例，会找到当前实例的所有对象成员，将它们添加到队列中 */
+  /** 
+   * 以类对象为例，会找到当前实例的所有对象成员，将它们添加到队列中。
+   * 至于其他对象的遍历，大家感兴趣的话可以自行研究。
+   */
   private void visitClassInstance(LeakNode node) {
     ClassInstance classInstance = (ClassInstance) node.instance;
     Map<String, Exclusion> ignoredFields = new LinkedHashMap<>();
     ClassObj superClassObj = classInstance.getClassObj();
     Exclusion classExclusion = null;
-    // 将设置的不检查泄露的对象记录下来（默认是SDK中的一些对象，比如 Message, InputMethodManager等）
+    // 将设置了“例外”的对象记录下来
+    // 这里的“例外”就是上一个方法中提到的“例外”。是指那些低优先级的，或者说几乎不可能引发内存泄露的对象
+    // 例如SDK中的一些对象，诸如Message, InputMethodManager等，一般情况下，这些对象都不会导致内存泄露。
+    // 因此只有在遍历了其他对象之后，找不到泄露路径的情况下，才遍历这些对象。
     while (superClassObj != null) {
       Exclusion params = excludedRefs.classNames.get(superClassObj.getClassName());
       if (params != null) {
         // true overrides null or false.
+        // 如果当前类或者其父类被设置了“例外”，则将其赋值给classExclusion
         if (classExclusion == null || !classExclusion.alwaysExclude) {
           classExclusion = params;
         }
       }
+
+      // 如果当前类及其父类包含例外的成员，将这些成员添加到ignoredFields中
       Map<String, Exclusion> classIgnoredFields =
           excludedRefs.fieldNameByClassName.get(superClassObj.getClassName());
       if (classIgnoredFields != null) {
@@ -316,6 +330,7 @@ dependencies {
       return;
     }
 
+    // 遍历每一个成员
     for (ClassInstance.FieldValue fieldValue : classInstance.getValues()) {
       Exclusion fieldExclusion = classExclusion;
       Field field = fieldValue.getField();
@@ -323,17 +338,70 @@ dependencies {
       if (field.getType() != Type.OBJECT) {
         continue;
       }
+      // 获取成员实例
       Instance child = (Instance) fieldValue.getValue();
       String fieldName = field.getName();
       Exclusion params = ignoredFields.get(fieldName);
-      // If we found a field exclusion and it's stronger than a class exclusion
+      // 如果当前成员对象是例外的，并且当前类和所有父类都不是例外的（classExclusion = null），
+      // 或，如果当前成员对象时例外的，而且是alwaysExclude，而且当前类和父类都不是alwaysExclude
+      // 则认为当前成员是需要例外处理的。
+      // 这个逻辑很绕，实际上“||”后面的判断是不需要的，具体在enqueue方法中讲。
       if (params != null && (fieldExclusion == null || (params.alwaysExclude
           && !fieldExclusion.alwaysExclude))) {
         fieldExclusion = params;
       }
+      
+      // 入队列
       enqueue(fieldExclusion, node, child, fieldName, INSTANCE_FIELD);
     }
   }
 
+  private void enqueue(Exclusion exclusion, LeakNode parent, Instance child, String referenceName,
+      LeakTraceElement.Type referenceType) {
+    if (child == null) {
+      return;
+    }
+    if (isPrimitiveOrWrapperArray(child) || isPrimitiveWrapper(child)) {
+      return;
+    }
+    // Whether we want to visit now or later, we should skip if this is already to visit.
+    if (toVisitSet.contains(child)) {
+      return;
+    }
+
+    // 这个exclusion就是上一个方法通过“很绕的”逻辑判断的出来的
+    // 这里的作用就是如果为null则visitNow，这个boolean值在下面会用到。
+    // 可以看到这里只是判断exclusion是否为null，并没有使用到alwaysExclude参数，
+    // 所以说上一个方法中，“||”之后的判断是没有必要的。
+    boolean visitNow = exclusion == null;
+    if (!visitNow && toVisitIfNoPathSet.contains(child)) {
+      return;
+    }
+    if (canIgnoreStrings && isString(child)) {
+      return;
+    }
+    if (visitedSet.contains(child)) {
+      return;
+    }
+    LeakNode childNode = new LeakNode(exclusion, child, parent, referenceName, referenceType);
+    // 这里用到了boolean值visitNow，就是说如果exclusion对象为null，则表示这不是一个例外的对象（暂且称之为常规对象）；
+    // 如果exclusion对象不为null，则表示这个对象是例外对象，只有在遍历所有常规对象之后，还是找不到路径的情况下才会被遍历。
+    if (visitNow) {
+      toVisitSet.add(child);
+      toVisitQueue.add(childNode);
+    } else {
+      toVisitIfNoPathSet.add(child);
+      toVisitIfNoPathQueue.add(childNode);
+    }
+  }
+
 ```
+基本代码逻辑分析完毕。
+
+## 附录
+### Q: LeakCanary为什么可以自动监视Activity？
+A: 答案在于```Application.ActivityLifecycleCallbacks```接口。具体可以查看```ActivityRefWatcher#watchActivities()```。
+
+### Q: LeakCanary是在onDestroy()方法中对Activity添加监视。因为onDestroy()方法执行后，Instrumentation或其他一些类并没有立即释放对该Activity的强引用，那么它怎么保证得到正确的结果？
+A: LeakCanary是“异步”调用```ensureGone()```方法的。这个异步利用了IDLEHandler的原理。具体代码可查看```AndroidWatchExecutor```类中的相关方法。
 
