@@ -237,4 +237,103 @@ dependencies {
         since(analysisStartNanoTime));
   }
 ```
-**查找最短强引用路径**：
+
+**```ShortestPathFinder#findPath(Snapshot, Instance)```查找最短强引用路径**：
+```java
+  Result findPath(Snapshot snapshot, Instance leakingRef) {
+    // ...
+    // 将上面找到的所有GC Roots添加到队列中
+    enqueueGcRoots(snapshot);
+    // ...
+    LeakNode leakingNode = null;
+    // 使用广度优先搜索遍历引用“森林”（如果将引用图理解成是每条Edge的长度都为1的有向图，
+    // 这里就是使用类似Dijkstra算法的方法来寻找最短路径，越在队列后面的，距离GC Roots越远）
+    while (!toVisitQueue.isEmpty() || !toVisitIfNoPathQueue.isEmpty()) {
+      LeakNode node;
+      if (!toVisitQueue.isEmpty()) {
+        node = toVisitQueue.poll();
+      } else {
+        node = toVisitIfNoPathQueue.poll();
+        if (node.exclusion == null) {
+          throw new IllegalStateException("Expected node to have an exclusion " + node);
+        }
+        excludingKnownLeaks = true;
+      }
+
+      // Termination
+      if (node.instance == leakingRef) {
+        leakingNode = node;
+        break;
+      }
+
+      // 因为一个对象可以被多个对象引用，以GC Root为根的引用树
+      // 并不是严格意义上的树，所以如果已经遍历过当前对象，就跳过
+      if (checkSeen(node)) {
+        continue;
+      }
+
+      // 下面是根据当前引用节点的类型，分别找到它们所引用的对象
+      if (node.instance instanceof RootObj) {
+        visitRootObj(node);
+      } else if (node.instance instanceof ClassObj) {
+        visitClassObj(node);
+      } else if (node.instance instanceof ClassInstance) {
+        visitClassInstance(node);
+      } else if (node.instance instanceof ArrayInstance) {
+        visitArrayInstance(node);
+      } else {
+        throw new IllegalStateException("Unexpected type for " + node.instance);
+      }
+    }
+    // 返回查找结果
+    return new Result(leakingNode, excludingKnownLeaks);
+  }
+
+  /** 以类对象为例，会找到当前实例的所有对象成员，将它们添加到队列中 */
+  private void visitClassInstance(LeakNode node) {
+    ClassInstance classInstance = (ClassInstance) node.instance;
+    Map<String, Exclusion> ignoredFields = new LinkedHashMap<>();
+    ClassObj superClassObj = classInstance.getClassObj();
+    Exclusion classExclusion = null;
+    // 将设置的不检查泄露的对象记录下来（默认是SDK中的一些对象，比如 Message, InputMethodManager等）
+    while (superClassObj != null) {
+      Exclusion params = excludedRefs.classNames.get(superClassObj.getClassName());
+      if (params != null) {
+        // true overrides null or false.
+        if (classExclusion == null || !classExclusion.alwaysExclude) {
+          classExclusion = params;
+        }
+      }
+      Map<String, Exclusion> classIgnoredFields =
+          excludedRefs.fieldNameByClassName.get(superClassObj.getClassName());
+      if (classIgnoredFields != null) {
+        ignoredFields.putAll(classIgnoredFields);
+      }
+      superClassObj = superClassObj.getSuperClassObj();
+    }
+
+    if (classExclusion != null && classExclusion.alwaysExclude) {
+      return;
+    }
+
+    for (ClassInstance.FieldValue fieldValue : classInstance.getValues()) {
+      Exclusion fieldExclusion = classExclusion;
+      Field field = fieldValue.getField();
+      // 如果成员不是对象，则忽略
+      if (field.getType() != Type.OBJECT) {
+        continue;
+      }
+      Instance child = (Instance) fieldValue.getValue();
+      String fieldName = field.getName();
+      Exclusion params = ignoredFields.get(fieldName);
+      // If we found a field exclusion and it's stronger than a class exclusion
+      if (params != null && (fieldExclusion == null || (params.alwaysExclude
+          && !fieldExclusion.alwaysExclude))) {
+        fieldExclusion = params;
+      }
+      enqueue(fieldExclusion, node, child, fieldName, INSTANCE_FIELD);
+    }
+  }
+
+```
+
