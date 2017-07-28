@@ -11,7 +11,7 @@
 * [附录](#附录)
 
 ## 离线配置
-> 在线配置根据[LeakCanary Github](https://github.com/square/leakcanary/blob/master/README.md)上的指引即可完成。不过因为公司一些不可描述的限制，我只能使用离线配置来引入LeakCanary。
+> 在线配置根据[LeakCanary Github](https://github.com/square/leakcanary/blob/master/README.md)上的指引即可完成。不过因为公司一些网络上的限制，我只能使用离线配置来引入LeakCanary。
 
 ### 下载离线aar包及依赖文件
 首先从Maven上下载LeakCanary的aar包以及依赖的jar包，共有以下五个文件：
