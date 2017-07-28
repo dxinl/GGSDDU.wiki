@@ -1,5 +1,3 @@
-# LeakCanary 解析
-
 ***"A small leak will sink a great ship."*** - Benjamin Franklin
 
 【目录】
