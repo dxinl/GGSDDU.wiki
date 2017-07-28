@@ -103,7 +103,7 @@ dependencies {
     }
     // 如果没有被回收，则触发一次GC
     gcTrigger.runGc();
-    // 再次将一挥手的对象对应的key从retainedKeys中移除
+    // 再次将已回收的对象对应的key从retainedKeys中移除
     removeWeaklyReachableReferences();
     // 再次判断是否被回收
     // 如果被回收则返回DONE，结束
