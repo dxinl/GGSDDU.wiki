@@ -246,7 +246,7 @@ dependencies {
     // ...
     LeakNode leakingNode = null;
     // 如果将从GC Root开始的所有引用看做树，则这里就可以理解成使用广度优先搜索遍历引用“森林”
-    // 如果将所有的引用理解成是长度都为1Edge，那么这些引用就组成了一幅有向图，
+    // 如果将所有的引用都看做是长度为1的Edge，那么这些引用就组成了一幅有向图，
     // 这里就是使用类似Dijkstra算法的方法来寻找最短路径，越在队列后面的，距离GC Roots越远
     while (!toVisitQueue.isEmpty() || !toVisitIfNoPathQueue.isEmpty()) {
       LeakNode node;
