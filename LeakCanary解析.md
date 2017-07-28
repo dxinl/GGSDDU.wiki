@@ -46,7 +46,7 @@ dependencies {
 ```
 
 ## 源码分析
-> 对 LeakCanary 和 HAHA 的源码进行分析。
+> 对 LeakCanary 的源码进行分析。
 
 ### 判断是否泄露
 先上一张时序图：
