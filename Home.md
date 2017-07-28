@@ -4,4 +4,4 @@
 将日常学习的一些总结写在这里。
 
 ## 目录
-* [对IUsageStatsManager的分析](https://github.com/dxinl/GGSDDU/wiki/%E5%AF%B9IUsageStatsManager%E7%9A%84%E5%88%86%E6%9E%90)
+* [LeakCanary解析](https://github.com/dxinl/GGSDDU/wiki/LeakCanary%E8%A7%A3%E6%9E%90)
