@@ -42,8 +42,6 @@ public static int getChildMeasureSpec(int parentSize, int padding, int childDime
         } else {
             // MATCH_PARENT can't be applied since we can scroll in this dimension, wrap
             // instead using UNSPECIFIED.
-            // 这里援引的源码是7.1.1版本的最新的RecyclerView的源码，
-            // 与我们项目中依赖的24.1.1有出入，不过对WRAP_CONTENT的处理是一致的。
             resultSize = 0;
             resultMode = MeasureSpec.UNSPECIFIED;
         }
@@ -203,4 +201,13 @@ private void applyVerticalSizeRules(LayoutParams childParams, int myHeight, int 
 经过上述分析，在现有布局条件下，无法通过为子View增加一些rules来修复这个bug。只能通过布局调整来修复。
 
 ### 总结
+
 这个bug实际上是普遍存在的。当RelativeLayout作为RecyclerView item的布局时，如果要求item中的view的高度是match_parent，尽可能避免使用RelativeLayout的```layout_height="match_parent" + minHeight="xxxdp"```的写法，或者使用其他Layout。
+
+### 说明
+
+本文援引的源码如下：
+
+[RecyclerView](http://androidxref.com/7.1.1_r6/xref/frameworks/support/v7/recyclerview/src/android/support/v7/widget/RecyclerView.java)
+
+[RelativeLayout](http://androidxref.com/7.0.0_r1/xref/frameworks/base/core/java/android/widget/RelativeLayout.java)
