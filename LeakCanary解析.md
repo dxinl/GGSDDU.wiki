@@ -26,6 +26,8 @@
 
 ### 编辑gradle文件
 在Module的```build.gradle```中加入以下代码：
+
+```gradle
 repositories {
   flatDir {
     // 这个路径就是上一步中建立的文件夹的相对路径
