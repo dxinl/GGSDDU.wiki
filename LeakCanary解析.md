@@ -25,18 +25,14 @@
 在工程中建立一个目录，可以跟```src```、```res```等目录同级，比如```YourProject/leakcanary/```，然后将上述五个文件放到此目录下。
 
 ### 编辑gradle文件
-在Project的```build.gradle```中加入以下代码：
-```gradle
+在Module的```build.gradle```中加入以下代码：
 repositories {
   flatDir {
     // 这个路径就是上一步中建立的文件夹的相对路径
     dirs 'leakcanary'
   }
 }
-```
 
-在Module的```build.gradle```中加入以下代码：
-```gradle
 dependencies {
   debugCompile fileTree(dir: 'leakcanary', include: '*.jar')
   // 以下两句的name是指文件名，具体名称视你的文件名而定。
