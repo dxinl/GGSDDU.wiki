@@ -202,7 +202,7 @@ private void applyVerticalSizeRules(LayoutParams childParams, int myHeight, int 
 
 ### 总结
 
-这个bug实际上是普遍存在的。当RelativeLayout作为RecyclerView item的布局时，如果要求item中的view的高度是match_parent，尽可能避免使用RelativeLayout的```layout_height="match_parent" + minHeight="xxxdp"```的写法，或者使用其他Layout。
+这个bug实际上是普遍存在的。如果要求RecyclerView的itemView的子view的高度是match_parent，应该尽可能避免使用RelativeLayout的```layout_height="match_parent"  minHeight="xxxdp"```的写法，或者使用其他Layout。
 
 ### 说明
 
